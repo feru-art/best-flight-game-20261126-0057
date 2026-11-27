@@ -1,43 +1,28 @@
-// Skyward Sorties hand-in program: copies the static flight game and its
-// screenshots into the output directory and writes the judge dossier with
-// the vendored make.fun library. Node 22, standard library only.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const DOSSIER_TEXT_CAP_BYTES = 163840;
-const SCREENSHOT_LIMIT = { max: 4, max_bytes: 262144 };
-const GAME_LIMITS = {
+// Hand-in entrypoint for Skyward Sorties: stage the game build and its
+// screenshots into the output directory, then emit the judging dossier.
+const here = dirname(fileURLToPath(import.meta.url));
+const destination = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+mkdirSync(destination, { recursive: true });
+
+for (const folder of ['game', 'screenshots']) {
+  cpSync(join(here, folder), join(destination, folder), { recursive: true });
+}
+
+// Size and count limits the dossier builder enforces on the staged output.
+const dossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
 
-function resolveOutputDirectory() {
-  return process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-}
+const dossierBytes = buildDossier(destination, dossierCaps);
 
-function copyEntryFiles(repoRoot, outputDirectory) {
-  mkdirSync(outputDirectory, { recursive: true });
-  cpSync(join(repoRoot, 'game'), join(outputDirectory, 'game'), { recursive: true });
-  cpSync(join(repoRoot, 'screenshots'), join(outputDirectory, 'screenshots'), { recursive: true });
-}
-
-function writeJudgeDossier(outputDirectory) {
-  const dossier = buildDossier(outputDirectory, {
-    text_max_bytes: DOSSIER_TEXT_CAP_BYTES,
-    screenshots: SCREENSHOT_LIMIT,
-    ...GAME_LIMITS,
-  });
-  writeFileSync(join(outputDirectory, 'dossier.json'), dossier);
-}
-
-function handInFlightGame() {
-  const repoRoot = fileURLToPath(new URL('.', import.meta.url));
-  const outputDirectory = resolveOutputDirectory();
-  copyEntryFiles(repoRoot, outputDirectory);
-  writeJudgeDossier(outputDirectory);
-}
-
-handInFlightGame();
+writeFileSync(join(destination, 'dossier.json'), dossierBytes);
